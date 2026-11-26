@@ -8,6 +8,7 @@
 - **运行期**：`load()` 描述文件 + `Reflector` / `PayloadToJson`，按字段读取 payload；
 - **工具**：`astmeta analyse / dump / convert / verify / decode / info`；
 - **定位**：不是通用 ORM，只做基于偏移与位域的缓冲区访问。
+- **接口文档**：[astmeta-clang API](https://redpandalander.github.io/astmeta-clang/) 
 
 ## 构建
 
