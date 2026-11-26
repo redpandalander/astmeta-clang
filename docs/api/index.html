@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="astmeta 0.1.0 公共接口说明：模型、描述文件读写、校验、反射、payload 转 JSON、libclang 分析器与 CLI。">
+<title>astmeta 0.1.0 · 接口说明</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/style.css">
+<script>
+try {
+  var theme = window.localStorage.getItem("astmeta-doc-theme");
+  if (theme) document.documentElement.setAttribute("data-theme", theme);
+} catch (e) {}
+</script>
+</head>
+<body>
+
+<header class="topbar">
+  <button class="iconbtn" id="menu" type="button" aria-label="打开目录">☰</button>
+  <div class="brand"><span class="logo">ast</span> astmeta <span class="ver">0.1.0</span></div>
+  <div class="tagline">C 结构体元数据 · 描述文件 · payload 反射</div>
+  <div class="spacer"></div>
+  <button class="iconbtn" id="theme" type="button" aria-label="切换深浅色">◐</button>
+</header>
+
+<div class="layout">
+
+<aside class="sidebar" id="sidebar">
+  <div class="search">
+    <input id="filter" type="search" placeholder="过滤接口 / 章节…" aria-label="过滤接口">
+  </div>
+
+  <nav class="nav">
+    <div class="group">入门</div>
+    <a href="#overview">概览</a>
+    <a href="#quickstart">快速开始</a>
+    <a href="#cli">命令行</a>
+
+    <div class="group">核心库</div>
+    <a href="#model">数据模型</a>
+    <a href="#result">错误与 Result</a>
+    <a href="#format">描述文件 I/O</a>
+    <a href="#validate">校验</a>
+    <a href="#reflect">反射读取</a>
+    <a href="#payload-json">Payload → JSON</a>
+
+    <div class="group">分析器</div>
+    <a href="#analyze">libclang 分析器</a>
+
+    <div class="group">扩展与构建</div>
+    <a href="#custom-format">自定义格式</a>
+    <a href="#build">构建与集成</a>
+    <a href="#faq">常见问题</a>
+  </nav>
+
+  <div class="side-note">
+    版本 <code>0.1.0</code> · 描述格式 <code>0.1</code><br>
+    bin 头部 magic <code>ASTM</code> · CRC32
+  </div>
+</aside>
+
+<main>
+
+<section id="overview">
+  <h1>astmeta 接口说明</h1>
+  <p class="lead">
+    用 libclang 解析 C 头文件中的结构体，把成员的类型、字节偏移、位偏移、位宽和名字固化成描述文件；
+    读取侧不依赖 clang，按偏移/位域从业务报文（payload）取数，或把整条报文展开成 JSON。
+  </p>
+
+  <div class="meta">
+    <span class="chip">C++17</span>
+    <span class="chip">零 clang 读取依赖</span>
+    <span class="chip">bin / JSON / c-header / CSV</span>
+    <span class="chip">位域 / 嵌套记录 / 多维数组</span>
+  </div>
+
+  <div class="layers">
+    <div class="layer">
+      <div class="tag">ANALYZE</div>
+      <h3>astmeta_analyze</h3>
+      <p>libclang 两遍式物化、类型映射、位域采集、pack/作用域检查，产出 <code>Schema</code>。</p>
+    </div>
+    <div class="layer">
+      <div class="tag">SCHEMA</div>
+      <h3>描述文件</h3>
+      <p>bin（大端 + CRC32）、JSON、c-header、CSV；同输入 + 同版本 + 同目标可逐字节复现。</p>
+    </div>
+    <div class="layer">
+      <div class="tag">READ</div>
+      <h3>astmeta_core</h3>
+      <p>加载、校验、反射取数、payload → JSON；不链接 libclang，可在任意 C++17 程序中使用。</p>
+    </div>
+  </div>
+
+  <h2>公共头文件</h2>
+  <table>
+    <thead><tr><th>头文件</th><th>提供</th></tr></thead>
+    <tbody>
+      <tr><td><code>astmeta/model.hpp</code></td><td><code>Schema</code>、<code>TypeDef</code>、<code>Field</code>、<code>TypeKind</code> 等数据模型</td></tr>
+      <tr><td><code>astmeta/result.hpp</code></td><td><code>Error</code>、<code>ErrorCode</code>、<code>Result&lt;T&gt;</code>、<code>Status</code></td></tr>
+      <tr><td><code>astmeta/format.hpp</code></td><td>格式注册表、<code>Load</code>/<code>Save</code>/<code>ToBytes</code>/<code>FromBytes</code>、<code>ByteSink</code>/<code>ByteSource</code></td></tr>
+      <tr><td><code>astmeta/validate.hpp</code></td><td><code>Validate(const Schema&amp;)</code></td></tr>
+      <tr><td><code>astmeta/reflect.hpp</code></td><td>标量/位流读写、<code>FieldValue</code>、<code>Reflector</code></td></tr>
+      <tr><td><code>astmeta/payload_json.hpp</code></td><td><code>PayloadToJson</code>、<code>PayloadJsonOptions</code></td></tr>
+      <tr><td><code>astmeta/analyze/analyzer.hpp</code></td><td><code>AnalyzerOptions</code>、<code>Analyze</code>（仅此库链接 libclang）</td></tr>
+      <tr><td><code>astmeta/analyze/diagnostic.hpp</code></td><td><code>Diagnostic</code>、<code>Severity</code>、<code>FormatDiagnostic</code></td></tr>
+      <tr><td><code>astmeta/formats/*.hpp</code></td><td>bin / JSON / c-header / CSV 的常量与 writer/reader 工厂</td></tr>
+      <tr><td><code>astmeta/version.hpp</code></td><td><code>ASTMETA_VERSION_STRING</code>、生成器名/版本</td></tr>
+      <tr><td><code>astmeta/source_loc.hpp</code></td><td><code>SourceLoc</code>（诊断与排错）</td></tr>
+      <tr><td><code>astmeta/schema_sort.hpp</code></td><td><code>SortedSchema</code>（稳定排序，便于 diff）</td></tr>
+      <tr><td><code>astmeta/string_table.hpp</code></td><td><code>StringTable</code>（bin 字符串池，底层使用）</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="quickstart">
+  <h2>快速开始</h2>
+
+  <h3>1. 构建</h3>
+<pre><code class="sh">cmake -G Ninja -B build
+cmake --build build
+ctest --test-dir build --output-on-failure</code></pre>
+
+  <h3>2. 分析头文件</h3>
+<pre><code class="sh">build/astmeta analyse protocol.h -I include --format=bin -o protocol.bin --verbose</code></pre>
+  <p>输出格式可选 <code>bin</code>（默认）、<code>json</code>、<code>c-header</code>、<code>csv</code>。</p>
+
+  <h3>3. 读取描述文件</h3>
+<pre><code class="sh">build/astmeta verify protocol.bin
+build/astmeta dump protocol.bin --stats --compact -o build/describe.json
+build/astmeta decode protocol.bin payload.bin --type my_frame_t \
+    --string person_name -o build/payload.json</code></pre>
+
+  <h3>4. 在 C++ 中读取 payload</h3>
+<pre><code class="cpp">#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+#include "astmeta/format.hpp"
+#include "astmeta/payload_json.hpp"
+#include "astmeta/reflect.hpp"
+
+int main() {
+  auto loaded = astmeta::Load("protocol.bin");
+  if (!loaded) {
+    std::cerr &lt;&lt; loaded.error().ToString() &lt;&lt; "\n";
+    return 1;
+  }
+  const astmeta::Schema&amp; schema = *loaded;
+
+  std::vector&lt;std::uint8_t&gt; bytes = ReadFile("payload.bin");
+  const astmeta::ByteRange payload{
+      reinterpret_cast&lt;const std::byte*&gt;(bytes.data()), bytes.size()};
+
+  // 按路径读取单个字段
+  astmeta::Reflector reflector(schema, "my_frame_t");
+  auto count = reflector.GetAs&lt;std::uint16_t&gt;(payload, "pointcloud_num");
+
+  // 整条报文 -> JSON
+  astmeta::PayloadJsonOptions options;
+  options.pretty = true;
+  options.string_paths = {"person_name"};
+  auto json = astmeta::PayloadToJson(schema, payload, "my_frame_t", options);
+  if (!json) {
+    std::cerr &lt;&lt; json.error().ToString() &lt;&lt; "\n";
+    return 2;
+  }
+  std::cout &lt;&lt; *json &lt;&lt; "\n";
+  return 0;
+}</code></pre>
+  <div class="note">
+    链接 <code>astmeta::core</code> 即可使用上述代码；<code>ReadFile</code> 需自行实现。
+    只有 <code>astmeta::analyze</code> 链接 libclang，并且运行期需要
+    <code>libclang.dll</code> 与 <code>lib/clang/20/include</code>。
+  </div>
+</section>
+
+<section id="cli">
+  <h2>命令行</h2>
+
+  <table>
+    <thead><tr><th>子命令</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><code>analyse</code> / <code>analyze</code></td><td>分析 C 头文件，输出 bin / JSON / c-header / CSV</td></tr>
+      <tr><td><code>dump</code></td><td>查看描述文件；<code>--verify</code>、<code>--stats</code>、<code>--profile=tree</code></td></tr>
+      <tr><td><code>convert</code></td><td>描述文件格式互转（bin ↔ JSON 等）</td></tr>
+      <tr><td><code>verify</code></td><td>校验头部、CRC、截断；<code>--probe</code> 探测格式</td></tr>
+      <tr><td><code>decode</code></td><td>按描述文件把 payload 解码成 JSON</td></tr>
+      <tr><td><code>info</code></td><td>打印版本、目标、已注册格式</td></tr>
+    </tbody>
+  </table>
+
+  <h3>analyse 选项</h3>
+  <table>
+    <thead><tr><th>选项</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>-o, --out PATH</code></td><td>输出路径；默认由输入文件名和格式扩展名决定</td></tr>
+      <tr><td><code>--format FMT</code></td><td><code>bin</code>（默认）/ <code>json</code> / <code>c-header</code> / <code>csv</code></td></tr>
+      <tr><td><code>-I DIR</code></td><td>传给 clang 的头文件搜索目录，可重复</td></tr>
+      <tr><td><code>-D NAME[=V]</code></td><td>预编译宏，可重复</td></tr>
+      <tr><td><code>--std STD</code></td><td>语言标准，默认 <code>c11</code></td></tr>
+      <tr><td><code>--target TRIPLE</code></td><td>默认 <code>x86_64-pc-windows-msvc</code></td></tr>
+      <tr><td><code>--resource-dir DIR</code></td><td>clang 内建头目录；默认从可执行文件位置推导</td></tr>
+      <tr><td><code>--anchor NAME</code></td><td>从该 typedef 之后开始分析</td></tr>
+      <tr><td><code>--all</code></td><td>连同系统头一起分析</td></tr>
+      <tr><td><code>--include-filter GLOB</code></td><td>只保留路径匹配的声明</td></tr>
+      <tr><td><code>--Werror</code></td><td>警告按错误处理（退出码 3）</td></tr>
+      <tr><td><code>--with-source</code></td><td>把源码位置写入描述文件</td></tr>
+      <tr><td><code>--sort-output</code></td><td>按名字稳定排序，便于 diff</td></tr>
+      <tr><td><code>--verbose</code></td><td>打印 clang 版本、目标和统计</td></tr>
+    </tbody>
+  </table>
+
+  <h3>decode 选项</h3>
+  <table>
+    <thead><tr><th>选项</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>--type NAME</code></td><td>要解码的 struct/union；描述文件只有一个 struct 时可省略</td></tr>
+      <tr><td><code>-o, --out PATH</code></td><td>写入文件而不是 stdout</td></tr>
+      <tr><td><code>--pretty</code> / <code>--compact</code></td><td>缩进 / 单行</td></tr>
+      <tr><td><code>--string PATH</code></td><td>把指定字段按 NUL 结尾输出为字符串，可重复；裸名匹配任意记录，点分路径精确匹配</td></tr>
+      <tr><td><code>--strings</code> / <code>--numbers</code></td><td>全局把一维单字节数组转字符串 / 数字数组（默认）</td></tr>
+      <tr><td><code>--list-types</code></td><td>列出描述文件中的 struct/union</td></tr>
+    </tbody>
+  </table>
+
+  <h3>退出码</h3>
+  <table>
+    <thead><tr><th>码</th><th>含义</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>成功</td></tr>
+      <tr><td>1</td><td>命令行参数错误（含不支持的 <code>--target</code>、多类型未指定 <code>--type</code>）</td></tr>
+      <tr><td>2</td><td>输入文件不存在或无权限</td></tr>
+      <tr><td>3</td><td>结构体不合规（类型/布局/尺寸校验失败），或 <code>--Werror</code> 下的警告</td></tr>
+      <tr><td>4</td><td>输出格式/版本不支持，或无法识别输入</td></tr>
+      <tr><td>5</td><td>数据损坏（CRC 不符、截断、payload 小于类型尺寸）</td></tr>
+      <tr><td>70</td><td>内部错误</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="model">
+  <h2>数据模型 <span class="chip">astmeta/model.hpp</span></h2>
+
+  <h3>编号与枚举</h3>
+<pre><code class="cpp">using TypeId  = std::uint32_t;   // 0 = Invalid；1..13 内建；14..31 保留；32+i = types[i]
+using FieldId = std::uint32_t;   // Schema::fields 下标
+
+constexpr TypeId kInvalidType      = 0;
+constexpr TypeId kFirstBuiltinType = 1;
+constexpr TypeId kLastBuiltinType  = 13;
+constexpr TypeId kFirstUserType    = 32;
+
+enum class TypeKind : std::uint8_t {
+  Invalid, Void, Bool, Char, Int, Float, Enum, Struct, Union, Typedef, Pointer
+};
+enum class RecordKind : std::uint8_t { Struct, Union };
+enum class IntEncoding : std::uint8_t { Unsigned, Signed, Plain, Bool };</code></pre>
+
+  <h3>Field</h3>
+  <table>
+    <thead><tr><th>成员</th><th>类型</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>name</code></td><td><code>std::string</code></td><td>成员名；匿名填充位域为空</td></tr>
+      <tr><td><code>type</code></td><td><code>TypeId</code></td><td>数组成员为元素类型</td></tr>
+      <tr><td><code>offset</code></td><td><code>std::uint32_t</code></td><td>相对记录起始的字节偏移</td></tr>
+      <tr><td><code>bit_offset</code></td><td><code>std::uint32_t</code></td><td>相对记录起始的位偏移（LSB-first）</td></tr>
+      <tr><td><code>bit_width</code></td><td><code>std::uint16_t</code></td><td>0 表示非位域</td></tr>
+      <tr><td><code>array_dims</code></td><td><code>std::vector&lt;std::uint32_t&gt;</code></td><td>空表示标量；否则按维数从外到内</td></tr>
+      <tr><td><code>is_padding</code></td><td><code>bool</code></td><td>匿名填充位域，语义上不暴露</td></tr>
+      <tr><td><code>loc</code></td><td><code>SourceLoc</code></td><td>仅在 <code>--with-source</code> 时写入</td></tr>
+      <tr><td><code>IsBitfield()</code></td><td><code>bool</code></td><td><code>bit_width != 0</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>TypeDef / TargetInfo / Schema</h3>
+  <table>
+    <thead><tr><th>类型</th><th>关键成员</th></tr></thead>
+    <tbody>
+      <tr><td><code>TypeDef</code></td><td><code>name</code>、<code>kind</code>、<code>size</code>、<code>align</code>、<code>fields</code>（<code>FieldId</code> 列表）、<code>underlying</code>（enum）、<code>enumerators</code>、<code>alias_of</code>（typedef）、<code>pointee</code>（指针）、<code>is_anonymous</code>、<code>is_complete</code></td></tr>
+      <tr><td><code>TargetInfo</code></td><td><code>triple</code>、<code>bitfield_abi</code>、<code>endian</code>、<code>bit_order</code>、<code>pointer_size</code>、<code>char_signed</code>、<code>pack</code></td></tr>
+      <tr><td><code>Schema</code></td><td><code>schema_version_major/minor</code>、<code>target</code>、<code>generator</code>、<code>types</code>、<code>fields</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>Schema 方法</h3>
+<pre><code class="cpp">TypeId find(std::string_view name) const;                 // 用户类型或内建；0 = 未找到
+const TypeDef* type_def(TypeId id) const;
+const BuiltinInfo* builtin(TypeId id) const;
+FieldRange fields_of(TypeId id) const;                    // 只读成员区间
+const Field* find_field(TypeId id, std::string_view name) const;
+Result&lt;void&gt; validate() const;                           // 等价于 Validate(*this)
+TypeId AddType(TypeDef def);                              // 构造期：返回 32 + i
+FieldId AddField(Field field);</code></pre>
+
+  <h3>内建类型查询</h3>
+<pre><code class="cpp">const BuiltinInfo* builtin_info(TypeId id);
+TypeId find_builtin(std::string_view name);
+TypeId FindBuiltinShape(TypeKind kind, std::uint8_t scalarBits,
+                        IntEncoding encoding);
+bool IsUserType(TypeId id);   // id >= kFirstUserType
+bool IsBuiltin(TypeId id);</code></pre>
+
+  <h3>辅助类型与函数</h3>
+  <table>
+    <thead><tr><th>名称</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>FieldRange</code></td><td><code>first</code>/<code>last</code> 指针；<code>begin()</code>、<code>end()</code>、<code>empty()</code>、<code>size()</code>；记录成员的只读区间</td></tr>
+      <tr><td><code>ByteRange</code></td><td><code>const std::byte* data</code> 与 <code>size</code>；反射读取的只读缓冲区</td></tr>
+      <tr><td><code>BuiltinInfo</code></td><td><code>kind</code>、<code>scalar_bits</code>、<code>int_encoding</code>、<code>name</code></td></tr>
+      <tr><td><code>EnumItem</code></td><td><code>name</code>、<code>value</code>；enum 的枚举项</td></tr>
+      <tr><td><code>GeneratorInfo</code></td><td><code>name</code>、<code>version</code>、<code>clang_version</code></td></tr>
+      <tr><td><code>SourceLoc</code></td><td><code>file</code>、<code>line</code>、<code>column</code>、<code>empty()</code></td></tr>
+      <tr><td><code>SortedSchema(const Schema&amp;)</code></td><td>按名字稳定排序的副本，配合 <code>FormatOptions::stable_order</code></td></tr>
+      <tr><td><code>StringTable</code></td><td><code>Intern</code>/<code>Append</code>/<code>At</code>/<code>size</code>/<code>clear</code>；bin 字符串池</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="result">
+  <h2>错误与 Result <span class="chip">astmeta/result.hpp</span></h2>
+
+  <h3>ErrorCode</h3>
+  <table>
+    <thead><tr><th>值</th><th>含义</th></tr></thead>
+    <tbody>
+      <tr><td><code>Ok</code></td><td>成功</td></tr>
+      <tr><td><code>Usage</code></td><td>参数错误</td></tr>
+      <tr><td><code>Io</code></td><td>文件打开/读写失败</td></tr>
+      <tr><td><code>FormatMismatch</code></td><td>格式标识不匹配</td></tr>
+      <tr><td><code>UnsupportedVersion</code></td><td>版本不支持</td></tr>
+      <tr><td><code>Corrupt</code></td><td>内容损坏</td></tr>
+      <tr><td><code>Truncated</code></td><td>数据被截断 / payload 过小</td></tr>
+      <tr><td><code>CrcMismatch</code></td><td>CRC32 不符</td></tr>
+      <tr><td><code>InvalidModel</code></td><td>模型引用或类型不合法</td></tr>
+      <tr><td><code>InvalidSchema</code></td><td>布局/尺寸/位域等校验失败</td></tr>
+      <tr><td><code>Internal</code></td><td>内部错误</td></tr>
+    </tbody>
+  </table>
+<pre><code class="cpp">const char* ErrorCodeName(ErrorCode code);
+
+class Error {
+ public:
+  ErrorCode code() const;
+  const std::string&amp; message() const;
+  const std::string&amp; location() const;
+  const SourceLoc&amp; source_loc() const;
+  void SetLocation(std::string location);
+  void SetSourceLoc(SourceLoc loc);
+  std::string ToString() const;   // "D:/x.h:12:3: message"
+};
+
+Error MakeError(ErrorCode code, std::string message);</code></pre>
+
+  <h3>Result&lt;T&gt; 与 Status</h3>
+<pre><code class="cpp">template &lt;typename T&gt;
+class Result {
+ public:
+  bool ok() const;
+  explicit operator bool() const;
+  const T&amp; operator*() const;
+  const T* operator-&gt;() const;
+  const Error&amp; error() const;
+};
+
+using Status = Result&lt;void&gt;;</code></pre>
+  <div class="note">
+    所有 API 通过返回值报告失败，不抛异常。使用前先判断 <code>ok()</code>，失败时读取
+    <code>error().code()</code> / <code>error().ToString()</code>。
+  </div>
+</section>
+
+<section id="format">
+  <h2>描述文件 I/O <span class="chip">astmeta/format.hpp</span></h2>
+
+  <h3>FormatOptions</h3>
+  <table>
+    <thead><tr><th>成员</th><th>默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>pretty</code></td><td><code>false</code></td><td>JSON 缩进</td></tr>
+      <tr><td><code>with_source</code></td><td><code>false</code></td><td>输出源码位置</td></tr>
+      <tr><td><code>stable_order</code></td><td><code>false</code></td><td>按名字稳定排序</td></tr>
+      <tr><td><code>profile</code></td><td><code>""</code></td><td>JSON：<code>model</code>（默认）/ <code>tree</code></td></tr>
+      <tr><td><code>dump_bits_msb</code></td><td><code>false</code></td><td>tree 视图里的位编号显示方式</td></tr>
+    </tbody>
+  </table>
+
+  <h3>字节通道</h3>
+<pre><code class="cpp">class ByteSink {
+ public:
+  virtual void Write(const void* data, std::size_t size) = 0;
+  virtual bool ok() const;
+};
+class ByteSource {
+ public:
+  virtual std::size_t Read(void* data, std::size_t size) = 0;
+  virtual bool eof() const = 0;
+  virtual std::uint64_t tell() const = 0;
+};
+
+class VectorSink final : public ByteSink { ... };
+class FileSink final : public ByteSink { bool ok() const; const std::string&amp; error() const; };
+class MemorySource final : public ByteSource { ... };</code></pre>
+
+  <h3>格式注册</h3>
+<pre><code class="cpp">class ISerializer {
+ public:
+  virtual std::string_view name() const = 0;
+  virtual std::string_view extension() const = 0;
+  virtual Status Write(const Schema&amp; schema, ByteSink&amp; sink,
+                       const FormatOptions&amp; options) const = 0;
+};
+class IDeserializer {
+ public:
+  virtual std::string_view name() const = 0;
+  virtual bool Sniff(const std::uint8_t* head, std::size_t size) const = 0;
+  virtual Result&lt;Schema&gt; Read(ByteSource&amp; source,
+                              const FormatOptions&amp; options) const = 0;
+};
+
+class FormatRegistry {
+ public:
+  static FormatRegistry&amp; Instance();
+  void RegisterSerializer(std::unique_ptr&lt;ISerializer&gt; serializer);
+  void RegisterDeserializer(std::unique_ptr&lt;IDeserializer&gt; deserializer);
+  const ISerializer* FindWriter(std::string_view name) const;
+  const IDeserializer* FindReader(std::string_view name) const;
+  const IDeserializer* Detect(const std::uint8_t* head, std::size_t size) const;
+  std::vector&lt;std::string&gt; WriterNames() const;
+  std::vector&lt;std::string&gt; ReaderNames() const;
+};</code></pre>
+
+  <h3>自由函数</h3>
+<pre><code class="cpp">Result&lt;std::vector&lt;std::uint8_t&gt;&gt; ToBytes(const Schema&amp; schema,
+                                          std::string_view fmt,
+                                          const FormatOptions&amp; options = {});
+Status Save(const Schema&amp; schema, const std::filesystem::path&amp; path,
+            std::string_view fmt = "auto",
+            const FormatOptions&amp; options = {});
+Result&lt;Schema&gt; Load(const std::filesystem::path&amp; path,
+                    std::string_view fmt = "auto",
+                    const FormatOptions&amp; options = {});
+Result&lt;Schema&gt; FromBytes(const std::uint8_t* data, std::size_t size,
+                         std::string_view fmt = "auto",
+                         const FormatOptions&amp; options = {});
+bool Equals(const Schema&amp; left, const Schema&amp; right);   // 忽略 SourceLoc 等格式层信息</code></pre>
+
+  <p>
+    <code>fmt == "auto"</code> 时：<code>Save</code> 按扩展名选择 writer，<code>Load</code> 按内容探测
+    reader。读取失败会返回 <code>FormatMismatch</code> / <code>UnsupportedVersion</code> /
+    <code>Truncated</code> / <code>CrcMismatch</code> 等错误码。
+  </p>
+
+  <h3>内置格式</h3>
+  <table>
+    <thead><tr><th>格式</th><th>扩展名</th><th>要点</th></tr></thead>
+    <tbody>
+      <tr><td><code>bin</code></td><td><code>.bin</code></td><td>magic <code>0x4153544D</code>（ASTM）、header 32 字节、大端、CRC32</td></tr>
+      <tr><td><code>json</code></td><td><code>.json</code></td><td>纯文本，<code>format: "astmeta"</code>，可 pretty</td></tr>
+      <tr><td><code>c-header</code></td><td><code>.h</code></td><td>生成只读访问宏 / 内联函数，C11 可用</td></tr>
+      <tr><td><code>csv</code></td><td><code>.csv</code></td><td>平铺成员表，便于审阅</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="validate">
+  <h2>校验 <span class="chip">astmeta/validate.hpp</span></h2>
+<pre><code class="cpp">Result&lt;void&gt; Validate(const Schema&amp; schema);</code></pre>
+  <p>只检查模型内部数据，不需要 clang，返回第一个违规项或成功。检查内容包括：</p>
+  <ul>
+    <li>类型引用有效、typedef 可解析到基础类型、enum/指针不按值使用；</li>
+    <li>记录 <code>alignof == 1</code>、<code>sizeof</code> 与成员合计一致、成员不重叠；</li>
+    <li>位域基础类型允许、位宽不超过存储单元、段起点对齐、不跨存储单元、段跨度为单元整数倍；</li>
+    <li>零长数组只能位于记录最后一个成员。</li>
+  </ul>
+  <div class="note">
+    <code>Load()</code> 不会自动调用 <code>Validate()</code>；分析器在生成描述文件前已经校验，
+    手工构造 <code>Schema</code> 或修改后建议显式调用。
+  </div>
+</section>
+
+<section id="reflect">
+  <h2>反射读取 <span class="chip">astmeta/reflect.hpp</span></h2>
+
+  <h3>标量与位流</h3>
+<pre><code class="cpp">bool kPayloadBigEndian;   // 由 ASTMETA_PAYLOAD_BYTE_ORDER 编译选项决定，默认 false
+
+std::uint64_t LoadScalar(const std::byte* data, std::uint32_t byteCount);
+std::uint64_t LoadBits(const std::byte* data, std::uint32_t bitOffset,
+                       std::uint32_t width);
+void StoreScalar(std::byte* data, std::uint32_t byteCount, std::uint64_t value);
+void StoreBits(std::byte* data, std::uint32_t bitOffset, std::uint32_t width,
+               std::uint64_t value);
+std::int64_t SignExtend(std::uint64_t value, std::uint32_t width);
+std::uint8_t LoadU8(const std::byte* pointer);</code></pre>
+
+  <h3>FieldValue</h3>
+<pre><code class="cpp">enum class FieldValueKind : std::uint8_t { None, Signed, Unsigned, Floating };
+
+struct FieldValue {
+  FieldValueKind kind;
+  std::int64_t signedValue;
+  std::uint64_t unsignedValue;
+  double floatValue;
+
+  static FieldValue FromSigned(std::int64_t value);
+  static FieldValue FromUnsigned(std::uint64_t value);
+  static FieldValue FromFloat(double value);
+  std::string ToString() const;
+};</code></pre>
+
+  <h3>Reflector</h3>
+<pre><code class="cpp">class Reflector {
+ public:
+  Reflector(const Schema&amp; schema, std::string_view typeName);
+  bool valid() const;
+
+  Result&lt;FieldValue&gt; Get(ByteRange buffer, std::string_view path) const;
+  Result&lt;void&gt; Set(ByteRange buffer, std::string_view path,
+                   const FieldValue&amp; value) const;
+
+  template &lt;typename T&gt;
+  Result&lt;T&gt; GetAs(ByteRange buffer, std::string_view path) const;
+
+  Result&lt;std::vector&lt;std::pair&lt;std::string, FieldValue&gt;&gt;&gt;
+  All(ByteRange buffer) const;   // 只遍历直接成员，跳过填充与嵌套记录
+};</code></pre>
+
+  <h3>路径语法</h3>
+  <table>
+    <thead><tr><th>写法</th><th>含义</th></tr></thead>
+    <tbody>
+      <tr><td><code>hdr</code></td><td>顶层字段</td></tr>
+      <tr><td><code>class_teacher.person_number</code></td><td>嵌套记录字段</td></tr>
+      <tr><td><code>students[2].age</code></td><td>数组元素字段</td></tr>
+      <tr><td><code>matrix[1][3]</code></td><td>多维数组必须给出全部下标</td></tr>
+      <tr><td><code>flags.is_valid</code></td><td>位域字段，可直接读/写</td></tr>
+    </tbody>
+  </table>
+  <div class="warn">
+    数组必须给出全部维度的下标；位域不能再继续向下钻取；路径终点必须是标量。
+    读取越界、类型不符、字段不存在都会返回带 <code>ErrorCode</code> 的 <code>Result</code>。
+  </div>
+
+  <h3>示例</h3>
+<pre><code class="cpp">astmeta::Reflector reflector(schema, "class_info_t");
+if (!reflector.valid()) return 1;
+
+auto count = reflector.GetAs&lt;std::uint32_t&gt;(payload, "student_count");
+auto name0 = reflector.GetAs&lt;std::int32_t&gt;(payload,
+                                             "students[0].person_name[0]");
+auto age = reflector.GetAs&lt;std::int32_t&gt;(payload, "students[2].age");
+
+astmeta::FieldValue value = astmeta::FieldValue::FromUnsigned(18);
+if (!reflector.Set(payload, "students[0].age", value).ok()) {
+  // 处理错误
+}</code></pre>
+</section>
+
+<section id="payload-json">
+  <h2>Payload → JSON <span class="chip">astmeta/payload_json.hpp</span></h2>
+
+<pre><code class="cpp">struct PayloadJsonOptions {
+  bool pretty = true;                       // 两空格缩进
+  bool char_arrays_as_strings = false;      // 所有一维单字节数组 -> 字符串
+  std::vector&lt;std::string&gt; string_paths;    // 只把匹配的字段 -> 字符串
+};
+
+Result&lt;std::string&gt; PayloadToJson(const Schema&amp; schema, ByteRange payload,
+                                  std::string_view type_name,
+                                  const PayloadJsonOptions&amp; options = {});
+Result&lt;std::string&gt; PayloadToJson(const Schema&amp; schema, ByteRange payload,
+                                  TypeId type,
+                                  const PayloadJsonOptions&amp; options = {});</code></pre>
+
+  <h3>输出结构</h3>
+<pre><code class="json">{
+  "type": "class_info_t",
+  "size": 8158,
+  "payload_size": 8158,
+  "values": {
+    "class_number": 20240001,
+    "class_teacher": { "person_name": "teacher_zhang" },
+    "student_count": 3,
+    "students": [ { "person_name": "alice", "age": 18 } ]
+  }
+}</code></pre>
+
+  <ul>
+    <li>记录 → 对象；数组 → 数组（多维嵌套）；位域 → 数字；匿名填充不输出。</li>
+    <li>浮点按 <code>double</code> 输出；<code>NaN</code>/<code>Infinity</code> 输出为字符串。</li>
+    <li><code>string_paths</code>：裸名（<code>person_name</code>）匹配任意记录；点分路径（<code>class_teacher.person_name</code>）精确匹配；数组下标不写进路径。</li>
+    <li>字符串按第一个 <code>\0</code> 截断；<code>--string</code> 对应 CLI 选项。</li>
+    <li>payload 小于类型尺寸时返回 <code>Truncated</code>；不会按计数字段裁剪固定数组。</li>
+  </ul>
+</section>
+
+<section id="analyze">
+  <h2>libclang 分析器 <span class="chip">astmeta/analyze/analyzer.hpp</span></h2>
+  <p>
+    分析器是唯一链接 libclang 的库。核心读取库不依赖 clang；若只想读描述文件，不需要构建
+    <code>astmeta::analyze</code>。
+  </p>
+
+<pre><code class="cpp">namespace astmeta::clang {
+
+struct AnalyzerOptions {
+  std::vector&lt;std::filesystem::path&gt; files;
+  std::vector&lt;std::filesystem::path&gt; includes;
+  std::vector&lt;std::string&gt; defines;        // "NAME" 或 "NAME=VALUE"
+  std::string languageStandard = "c11";
+  std::string target = "x86_64-pc-windows-msvc";
+  std::string resourceDir;                  // 空 = 从可执行文件位置推导
+  std::vector&lt;std::string&gt; extraArgs;
+  bool analyzeAll = false;                  // --all
+  std::string anchor;                       // --anchor=NAME
+  std::string includeFilter;                // --include-filter=GLOB
+  bool warningsAsErrors = false;            // --Werror
+};
+
+struct AnalyzeResult {
+  Schema schema;
+  std::vector&lt;Diagnostic&gt; diagnostics;
+  std::string clangVersion;
+};
+
+bool IsSupportedTarget(std::string_view target);
+std::vector&lt;std::string&gt; SupportedTargets();
+bool HasErrors(const std::vector&lt;Diagnostic&gt;&amp; diagnostics);
+
+Result&lt;AnalyzeResult&gt; Analyze(const AnalyzerOptions&amp; options);
+
+}  // namespace astmeta::clang</code></pre>
+
+  <h3>诊断</h3>
+<pre><code class="cpp">enum class Severity : std::uint8_t { Note, Warning, Error, Fatal };
+
+struct Diagnostic {
+  Severity severity = Severity::Error;
+  std::string message;
+  SourceLoc loc;
+  bool IsError() const;
+};
+
+const char* SeverityName(Severity severity);
+std::string FormatDiagnostic(const Diagnostic&amp; diagnostic);
+// "D:/x.h:12:3: error: message"</code></pre>
+
+  <h3>运行期依赖</h3>
+  <table>
+    <thead><tr><th>文件</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td><code>bin/libclang.dll</code></td><td>MinGW 直接链接；运行期必须与可执行文件同目录（或 PATH 中）</td></tr>
+      <tr><td><code>lib/clang/20/include</code></td><td>clang 内建头；构建时自动部署到 <code>lib/clang/20/include</code></td></tr>
+      <tr><td><code>lib/libclang.lib</code></td><td>仅 MSVC 导入库</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="custom-format">
+  <h2>自定义输出格式</h2>
+  <p>
+    实现 <code>ISerializer</code> 并注册一行即可；core / analyze / CLI 不需要改动。
+  </p>
+<pre><code class="cpp">class TomlWriter final : public astmeta::ISerializer {
+ public:
+  std::string_view name() const override { return "toml"; }
+  std::string_view extension() const override { return ".toml"; }
+
+  astmeta::Status Write(const astmeta::Schema&amp; schema,
+                        astmeta::ByteSink&amp; sink,
+                        const astmeta::FormatOptions&amp; options) const override {
+    // 逐行写入 sink；失败返回 Error
+    return astmeta::Status{};
+  }
+};
+
+astmeta::FormatRegistry::Instance().RegisterSerializer(
+    std::unique_ptr&lt;astmeta::ISerializer&gt;(new TomlWriter()));</code></pre>
+  <p>
+    读端实现 <code>IDeserializer</code>（<code>name()</code>、<code>Sniff()</code>、<code>Read()</code>），
+    用 <code>RegisterDeserializer</code> 注册。完整示例见
+    <code>examples/03_custom_format.cpp</code>。
+  </p>
+</section>
+
+<section id="build">
+  <h2>构建与集成</h2>
+
+  <h3>CMake 目标</h3>
+  <table>
+    <thead><tr><th>目标</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>astmeta_core</code> / <code>astmeta::core</code></td><td>模型、格式、校验、反射、payload→JSON；不链接 clang</td></tr>
+      <tr><td><code>astmeta_analyze</code> / <code>astmeta::analyze</code></td><td>libclang 分析器；依赖 libclang</td></tr>
+      <tr><td><code>astmeta</code></td><td>CLI</td></tr>
+      <tr><td><code>astmeta_tests</code></td><td>单元/集成测试</td></tr>
+    </tbody>
+  </table>
+
+  <h3>CMake 选项</h3>
+  <table>
+    <thead><tr><th>选项</th><th>默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>ASTMETA_BUILD_ANALYZE</code></td><td><code>ON</code></td><td>构建 libclang 分析器</td></tr>
+      <tr><td><code>ASTMETA_BUILD_TESTS</code></td><td><code>ON</code></td><td>构建测试与 CTest 用例</td></tr>
+      <tr><td><code>ASTMETA_BUILD_EXAMPLES</code></td><td><code>ON</code></td><td>构建示例</td></tr>
+      <tr><td><code>ASTMETA_PAYLOAD_BYTE_ORDER</code></td><td><code>0</code></td><td>0=小端、1=大端（编译期）</td></tr>
+      <tr><td><code>ASTMETA_CLANG_ROOT</code></td><td><code>third_party/libclang</code></td><td>libclang 发行目录</td></tr>
+    </tbody>
+  </table>
+
+  <h3>接入示例</h3>
+<pre><code class="cmake">add_subdirectory(third_party/astmeta)      # 或 add_subdirectory(../astmeta)
+target_link_libraries(my_app PRIVATE astmeta::core)
+
+# 需要运行时分析头文件时：
+target_link_libraries(my_tool PRIVATE astmeta::analyze)</code></pre>
+
+  <div class="note">
+    描述文件的固定宽度整数一律大端；payload 默认按小端解释，可用
+    <code>-DASTMETA_PAYLOAD_BYTE_ORDER=1</code> 切换。位域取位不受字节序影响。
+  </div>
+</section>
+
+<section id="faq">
+  <h2>常见问题</h2>
+
+  <h3>描述文件和 payload 的字节序？</h3>
+  <p>
+    描述文件（bin）固定大端；业务 payload 默认小端。读取端用
+    <code>ASTMETA_PAYLOAD_BYTE_ORDER</code> 编译选项切换，位域按 LSB-first 取位。
+  </p>
+
+  <h3>为什么要求 pack(1) / alignof == 1？</h3>
+  <p>
+    描述文件只记录偏移而不记录编译器插入的填充；若记录有对齐填充，
+    <code>sizeof</code> 与成员合计不一致，校验会失败。请用 <code>#pragma pack(1)</code>
+    或 <code>__attribute__((packed))</code>，并自行补齐需要的填充成员。
+  </p>
+
+  <h3>enum 和零长数组？</h3>
+  <p>
+    <code>enum</code> 可以作为独立类型被描述，但不能作为结构体成员；零长数组
+    <code>T x[0]</code> 视为变长尾部，只允许出现在记录的最后一个成员。
+  </p>
+
+  <h3>decode 的数组为什么是全量？</h3>
+  <p>
+    固定数组按声明维度完整输出，不按计数字段裁剪。需要更短输出时可在解码后处理 JSON，
+    或使用 <code>Reflector::GetAs</code> 按路径读取有效元素。
+  </p>
+
+  <h3>payload 太短 / CRC 不符？</h3>
+  <p>
+    <code>PayloadToJson</code> 在 payload 小于类型尺寸时返回 <code>Truncated</code>；
+    <code>Load</code> 在 CRC 不符时返回 <code>CrcMismatch</code>。两者在 CLI 中对应退出码 5。
+  </p>
+
+  <h3>目标平台</h3>
+  <p>
+    分析目标只接受 <code>x86_64-pc-windows-msvc</code>（默认）和
+    <code>i686-pc-windows-msvc</code>，不按宿主推断。
+  </p>
+</section>
+
+<footer>
+  <div class="row">
+    <span>astmeta 0.1.0 · 描述格式 0.1 · C++17</span>
+    <span>由 <code>docs/api/index.html</code> 生成，可离线打开或托管到 GitHub Pages。</span>
+  </div>
+</footer>
+
+</main>
+</div>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

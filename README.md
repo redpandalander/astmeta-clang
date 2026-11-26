@@ -1,4 +1,4 @@
-# astmeta（struct_ast_analyse 0.1）
+# astmeta-clang
 
 用 libclang 解析 C 头文件里的结构体，把每个成员的**映射后类型、`offset`、`bit_offset`、位宽、名字**固化成描述文件（bin / JSON），并提供一个零 clang 依赖的读库与反射接口，按偏移/位偏移从业务报文（payload）取数。
 
@@ -28,6 +28,7 @@ ctest --test-dir build --output-on-failure
   ```
 
 - 构建后 `libclang.dll` 与 `lib/clang/20` 会自动部署到可执行文件目录。
+
 
 ## 快速使用
 
@@ -198,6 +199,7 @@ tools/astmeta_main.cpp  CLI
 examples/               01 纯内存 · 02 往返 · 03 自定义格式 · 04 反查字段 · 05 生成 c-header
 tests/                  单测、cases 用例、data 报文、shim 垫片、tools 校验器、bench 基准
 docs/                   流程测试说明（struct_define）
+docs/api/               接口说明静态网页
 third_party/libclang/   随仓库的 libclang（Windows）
 ```
 
